@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI メモ</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f3; color: #1a1a1a; }
+#app { display: flex; flex-direction: column; height: 100vh; }
+header { background: #fff; border-bottom: 1px solid #e5e5e5; padding: 14px 20px; display: flex; align-items: center; gap: 10px; }
+header h1 { font-size: 16px; font-weight: 500; }
+.badge { font-size: 11px; background: #e6f1fb; color: #0c447c; padding: 2px 8px; border-radius: 99px; }
+.main { display: flex; flex: 1; overflow: hidden; }
+
+/* サイドバー */
+.sidebar { width: 220px; background: #fff; border-right: 1px solid #e5e5e5; display: flex; flex-direction: column; }
+.sidebar-header { padding: 12px 16px; font-size: 12px; color: #888; border-bottom: 1px solid #e5e5e5; display: flex; justify-content: space-between; align-items: center; }
+.new-btn { font-size: 20px; background: none; border: none; cursor: pointer; color: #888; line-height: 1; }
+.memo-list { flex: 1; overflow-y: auto; padding: 8px; }
+.memo-item { padding: 10px 12px; border-radius: 8px; cursor: pointer; margin-bottom: 4px; border: 1px solid transparent; }
+.memo-item:hover { background: #f5f5f3; }
+.memo-item.active { background: #f5f5f3; border-color: #ddd; }
+.memo-item-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.memo-item-date { font-size: 11px; color: #aaa; margin-top: 2px; }
+.memo-item-cat { font-size: 10px; margin-top: 4px; padding: 1px 6px; border-radius: 99px; display: inline-block; }
+.cat-work     { background: #e6f1fb; color: #0c447c; }
+.cat-idea     { background: #eeedfe; color: #3c3489; }
+.cat-personal { background: #eaf3de; color: #27500a; }
+.cat-other    { background: #f1efe8; color: #444441; }
+
+/* エディタ */
+.editor { flex: 1; display: flex; flex-direction: column; padding: 20px; gap: 12px; overflow-y: auto; }
+#memo-title { font-size: 18px; font-weight: 500; border: none; background: transparent; outline: none; color: #1a1a1a; width: 100%; }
+#memo-title::placeholder { color: #bbb; }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+.toolbar button { font-size: 12px; padding: 6px 12px; border-radius: 8px; border: 1px solid #ddd; background: #fff; color: #1a1a1a; cursor: pointer; }
+.toolbar button:hover { background: #f5f5f3; }
+.btn-mic.recording { background: #fcebeb; color: #a32d2d; border-color: #f09595; }
+textarea#memo-body { flex: 1; min-height: 200px; resize: none; border: 1px solid #e5e5e5; border-radius: 12px; padding: 14px; font-size: 14px; font-family: inherit; line-height: 1.7; color: #1a1a1a; background: #fff; outline: none; }
+textarea#memo-body:focus { border-color: #bbb; }
+
+/* AIパネル */
+.ai-panel { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 14px; }
+.ai-panel-header { font-size: 12px; color: #888; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.ai-result { font-size: 13px; color: #1a1a1a; line-height: 1.7; min-height: 32px; white-space: pre-wrap; }
+.ai-result.loading { color: #aaa; }
+.chat-area { display: flex; gap: 8px; margin-top: 12px; border-top: 1px solid #e5e5e5; padding-top: 12px; }
+#chat-input { flex: 1; padding: 8px 12px; font-size: 13px; border: 1px solid #e5e5e5; border-radius: 8px; background: #f5f5f3; color: #1a1a1a; outline: none; font-family: inherit; }
+#chat-input:focus { border-color: #bbb; }
+#chat-send { padding: 8px 16px; font-size: 13px; border: 1px solid #ddd; border-radius: 8px; background: #fff; color: #1a1a1a; cursor: pointer; }
+#chat-send:hover { background: #f5f5f3; }
+
+/* スマホ対応 */
+@media (max-width: 600px) {
+  .sidebar { width: 100%; height: 160px; border-right: none; border-bottom: 1px solid #e5e5e5; }
+  .main { flex-direction: column; }
+  .memo-list { display: flex; flex-direction: row; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 8px; }
+  .memo-item { min-width: 130px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span style="font-size:18px;">📝</span>
+    <h1>AI メモ</h1>
+    <span class="badge">AI搭載</span>
+  </header>
+  <div class="main">
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <span>メモ一覧</span>
+        <button class="new-btn" onclick="newMemo()" title="新規メモ">＋</button>
+      </div>
+      <div class="memo-list" id="memo-list"></div>
+    </div>
+    <div class="editor">
+      <input id="memo-title" type="text" placeholder="タイトルを入力..." oninput="saveCurrent()" />
+      <div class="toolbar">
+        <button onclick="summarize()">✨ AI要約</button>
+        <button onclick="categorize()">🏷️ カテゴリ分け</button>
+        <button onclick="startVoice()" class="btn-mic" id="mic-btn">🎤 音声入力</button>
+      </div>
+      <textarea id="memo-body" placeholder="ここにメモを書いてください..." oninput="saveCurrent()"></textarea>
+      <div class="ai-panel">
+        <div class="ai-panel-header">✦ AI アシスタント</div>
+        <div class="ai-result" id="ai-result">メモを書いてからAIボタンを押してみてください。</div>
+        <div class="chat-area">
+          <input id="chat-input" type="text" placeholder="AIに質問する（例：このメモを英語にして）" onkeydown="if(event.key==='Enter')askAI()" />
+          <button id="chat-send" onclick="askAI()">送信</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEMO_MEMOS = [
+  { id: 1, title: '会議メモ 3/17', body: '・来期の予算について議論\n・Aさんから新しい提案あり\n・次回は3/24に再度確認', category: 'work', date: '3/17' },
+  { id: 2, title: 'アプリのアイデア', body: 'AIを使ったメモアプリ。音声入力・要約・カテゴリ分けができると便利。', category: 'idea', date: '3/16' },
+];
+
+let memos = [...DEMO_MEMOS];
+let currentId = 1;
+let recognition = null;
+let isRecording = false;
+
+function renderList() {
+  const el = document.getElementById('memo-list');
+  el.innerHTML = memos.map(m => `
+    <div class="memo-item ${m.id === currentId ? 'active' : ''}" onclick="selectMemo(${m.id})">
+      <div class="memo-item-title">${m.title || '無題'}</div>
+      <div class="memo-item-date">${m.date}</div>
+      ${m.category ? `<span class="memo-item-cat cat-${m.category}">${catLabel(m.category)}</span>` : ''}
+    </div>
+  `).join('');
+}
+
+function catLabel(c) {
+  return { work: '仕事', idea: 'アイデア', personal: 'プライベート', other: 'その他' }[c] || c;
+}
+
+function selectMemo(id) {
+  saveCurrent();
+  currentId = id;
+  const m = memos.find(x => x.id === id);
+  document.getElementById('memo-title').value = m.title;
+  document.getElementById('memo-body').value = m.body;
+  document.getElementById('ai-result').textContent = 'メモを書いてからAIボタンを押してみてください。';
+  renderList();
+}
+
+function saveCurrent() {
+  const m = memos.find(x => x.id === currentId);
+  if (!m) return;
+  m.title = document.getElementById('memo-title').value;
+  m.body = document.getElementById('memo-body').value;
+  renderList();
+}
+
+function newMemo() {
+  saveCurrent();
+  const id = Date.now();
+  const now = new Date();
+  memos.unshift({ id, title: '', body: '', category: '', date: `${now.getMonth()+1}/${now.getDate()}` });
+  currentId = id;
+  document.getElementById('memo-title').value = '';
+  document.getElementById('memo-body').value = '';
+  document.getElementById('ai-result').textContent = 'メモを書いてからAIボタンを押してみてください。';
+  renderList();
+  document.getElementById('memo-title').focus();
+}
+
+async function callClaude(prompt) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 1000,
+      messages: [{ role: 'user', content: prompt }]
+    })
+  });
+  const data = await res.json();
+  return data.content?.[0]?.text || 'エラーが発生しました。';
+}
+
+async function summarize() {
+  const body = document.getElementById('memo-body').value.trim();
+  if (!body) { setAIResult('メモを入力してから押してください。'); return; }
+  setAIResult('要約中...', true);
+  const result = await callClaude(`以下のメモを日本語で3行以内に要約してください:\n\n${body}`);
+  setAIResult('📝 要約:\n' + result);
+}
+
+async function categorize() {
+  const body = document.getElementById('memo-body').value.trim();
+  if (!body) { setAIResult('メモを入力してから押してください。'); return; }
+  setAIResult('カテゴリ分け中...', true);
+  const result = await callClaude(`以下のメモを「仕事・アイデア・プライベート・その他」のどれか1つに分類し、理由も1文で教えてください:\n\n${body}`);
+  const m = memos.find(x => x.id === currentId);
+  if (result.includes('仕事')) m.category = 'work';
+  else if (result.includes('アイデア')) m.category = 'idea';
+  else if (result.includes('プライベート')) m.category = 'personal';
+  else m.category = 'other';
+  renderList();
+  setAIResult('🏷️ カテゴリ:\n' + result);
+}
+
+async function askAI() {
+  const q = document.getElementById('chat-input').value.trim();
+  if (!q) return;
+  const body = document.getElementById('memo-body').value.trim();
+  setAIResult('考え中...', true);
+  document.getElementById('chat-input').value = '';
+  const prompt = body
+    ? `以下のメモの内容をふまえて質問に答えてください。\n\nメモ:\n${body}\n\n質問: ${q}`
+    : q;
+  const result = await callClaude(prompt);
+  setAIResult('💬 ' + result);
+}
+
+function setAIResult(text, loading = false) {
+  const el = document.getElementById('ai-result');
+  el.textContent = text;
+  el.className = 'ai-result' + (loading ? ' loading' : '');
+}
+
+function startVoice() {
+  if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+    setAIResult('このブラウザは音声入力に対応していません。Chromeをお試しください。');
+    return;
+  }
+  if (isRecording) {
+    recognition.stop();
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SR();
+  recognition.lang = 'ja-JP';
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.onstart = () => {
+    isRecording = true;
+    document.getElementById('mic-btn').textContent = '⏹ 停止';
+    document.getElementById('mic-btn').classList.add('recording');
+    setAIResult('🎤 録音中... 話しかけてください', true);
+  };
+  recognition.onresult = (e) => {
+    const text = e.results[0][0].transcript;
+    const ta = document.getElementById('memo-body');
+    ta.value += (ta.value ? '\n' : '') + text;
+    saveCurrent();
+    setAIResult('✅ 音声入力完了: 「' + text + '」');
+  };
+  recognition.onerror = () => setAIResult('音声入力でエラーが発生しました。');
+  recognition.onend = () => {
+    isRecording = false;
+    document.getElementById('mic-btn').textContent = '🎤 音声入力';
+    document.getElementById('mic-btn').classList.remove('recording');
+  };
+  recognition.start();
+}
+
+selectMemo(1);
+</script>
+</body>
+</html>
